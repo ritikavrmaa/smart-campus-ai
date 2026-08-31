@@ -1,16 +1,15 @@
-
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from ultralytics import YOLO
 from PIL import Image
 import os
+import gc
 
 app = Flask(__name__)
 CORS(app)
 
 print("Loading AI person detection model...")
 
-# Lightweight YOLO model
 model = YOLO("yolov8n.pt")
 
 print("Model loaded successfully")
@@ -37,15 +36,18 @@ def count_people():
             image_file.stream
         ).convert("RGB")
 
-        # Detect only people (class 0)
-        # Smaller image size to reduce Render memory usage
+        # Resize image before YOLO
+        image.thumbnail((640, 640))
+
         results = model.predict(
             source=image,
             classes=[0],
             conf=0.35,
             imgsz=320,
             device="cpu",
-            verbose=False
+            verbose=False,
+            max_det=30,
+            stream=False
         )
 
         boxes = results[0].boxes
@@ -61,6 +63,11 @@ def count_people():
                 for value in boxes.conf
             ]
 
+        # Release image/results memory
+        del results
+        del image
+        gc.collect()
+
         return jsonify({
             "message": "People detected successfully",
             "count": person_count,
@@ -69,6 +76,7 @@ def count_people():
 
     except Exception as error:
         print("Detection Error:", error)
+        gc.collect()
 
         return jsonify({
             "message": "Person detection failed",
@@ -81,4 +89,3 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5001))
     )
-
