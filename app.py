@@ -1,7 +1,9 @@
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from ultralytics import YOLO
 from PIL import Image
+import os
 
 app = Flask(__name__)
 CORS(app)
@@ -35,15 +37,16 @@ def count_people():
             image_file.stream
         ).convert("RGB")
 
-        # class 0 = person
+        # Detect only people (class 0)
+        # Smaller image size to reduce Render memory usage
         results = model.predict(
-    source=image,
-    classes=[0],
-    conf=0.35,
-    imgsz=320,
-    device="cpu",
-    verbose=False
-)
+            source=image,
+            classes=[0],
+            conf=0.35,
+            imgsz=320,
+            device="cpu",
+            verbose=False
+        )
 
         boxes = results[0].boxes
 
@@ -73,10 +76,9 @@ def count_people():
         }), 500
 
 
-import os
-
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5001))
     )
+
