@@ -22,31 +22,45 @@ def home():
     })
 
 
+import base64
+import io
+
 @app.route("/count-people", methods=["POST"])
 def count_people():
     try:
-        if "image" not in request.files:
+        image = None
+        if "image" in request.files:
+            image_file = request.files["image"]
+            image = Image.open(image_file.stream).convert("RGB")
+        elif request.is_json and ("image" in request.json or "image_base64" in request.json):
+            raw_b64 = request.json.get("image_base64") or request.json.get("image")
+            if "," in raw_b64:
+                raw_b64 = raw_b64.split(",", 1)[1]
+            image_bytes = base64.b64decode(raw_b64)
+            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        elif request.form and "image_base64" in request.form:
+            raw_b64 = request.form.get("image_base64")
+            if "," in raw_b64:
+                raw_b64 = raw_b64.split(",", 1)[1]
+            image_bytes = base64.b64decode(raw_b64)
+            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        else:
             return jsonify({
-                "message": "No image received"
+                "success": False,
+                "message": "No image received. Send multipart file 'image' or JSON with 'image_base64'"
             }), 400
 
-        image_file = request.files["image"]
-
-        image = Image.open(
-            image_file.stream
-        ).convert("RGB")
-
         # Resize image before YOLO
-        image.thumbnail((640, 640))
+        image.thumbnail((1280, 1280))
 
         results = model.predict(
             source=image,
             classes=[0],
-            conf=0.35,
+            conf=float(request.args.get("conf", 0.35)),
             imgsz=320,
             device="cpu",
             verbose=False,
-            max_det=30,
+            max_det=300,
             stream=False
         )
 
@@ -57,7 +71,6 @@ def count_people():
             confidence_values = []
         else:
             person_count = len(boxes)
-
             confidence_values = [
                 round(float(value), 2)
                 for value in boxes.conf
@@ -69,6 +82,7 @@ def count_people():
         gc.collect()
 
         return jsonify({
+            "success": True,
             "message": "People detected successfully",
             "count": person_count,
             "confidence": confidence_values
@@ -79,6 +93,7 @@ def count_people():
         gc.collect()
 
         return jsonify({
+            "success": False,
             "message": "Person detection failed",
             "error": str(error)
         }), 500
