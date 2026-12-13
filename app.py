@@ -54,32 +54,39 @@ def count_people():
 
     try:
         image = None
-        # 1. Multipart file upload
-        if "image" in request.files:
-            image_file = request.files["image"]
-            image = Image.open(image_file.stream).convert("RGB")
-        # 2. JSON Base64 upload
-        elif request.is_json and ("image" in request.json or "image_base64" in request.json):
-            raw_b64 = request.json.get("image_base64") or request.json.get("image")
-            if not raw_b64:
-                return jsonify({"success": False, "message": "Empty image data"}), 400
-            if "," in raw_b64:
-                raw_b64 = raw_b64.split(",", 1)[1]
-            image_bytes = base64.b64decode(raw_b64)
-            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        # 3. URL encoded form Base64
-        elif request.form and ("image_base64" in request.form or "image" in request.form):
-            raw_b64 = request.form.get("image_base64") or request.form.get("image")
-            if not raw_b64:
-                return jsonify({"success": False, "message": "Empty image data"}), 400
-            if "," in raw_b64:
-                raw_b64 = raw_b64.split(",", 1)[1]
-            image_bytes = base64.b64decode(raw_b64)
-            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        else:
+        try:
+            # 1. Multipart file upload
+            if "image" in request.files:
+                image_file = request.files["image"]
+                image = Image.open(image_file.stream).convert("RGB")
+            # 2. JSON Base64 upload
+            elif request.is_json and ("image" in request.json or "image_base64" in request.json):
+                raw_b64 = request.json.get("image_base64") or request.json.get("image")
+                if not raw_b64:
+                    return jsonify({"success": False, "message": "Empty image data"}), 400
+                if "," in raw_b64:
+                    raw_b64 = raw_b64.split(",", 1)[1]
+                image_bytes = base64.b64decode(raw_b64)
+                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            # 3. URL encoded form Base64
+            elif request.form and ("image_base64" in request.form or "image" in request.form):
+                raw_b64 = request.form.get("image_base64") or request.form.get("image")
+                if not raw_b64:
+                    return jsonify({"success": False, "message": "Empty image data"}), 400
+                if "," in raw_b64:
+                    raw_b64 = raw_b64.split(",", 1)[1]
+                image_bytes = base64.b64decode(raw_b64)
+                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            else:
+                return jsonify({
+                    "success": False,
+                    "message": "No image received. Send multipart file 'image' or JSON with 'image_base64'"
+                }), 400
+        except Exception as img_err:
             return jsonify({
                 "success": False,
-                "message": "No image received. Send multipart file 'image' or JSON with 'image_base64'"
+                "message": "Invalid or corrupted image file",
+                "error": str(img_err)
             }), 400
 
         # Optimization: Resize high-res camera photos for responsive CPU inference
