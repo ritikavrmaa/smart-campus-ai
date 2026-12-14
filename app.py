@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from ultralytics import YOLO
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 import os
 import gc
 import base64
@@ -12,7 +12,9 @@ CORS(app)
 
 print("Loading AI person detection model...")
 try:
-    model = YOLO("yolov8n.pt")
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    local_weights = os.path.join(BASE_DIR, "yolov8n.pt")
+    model = YOLO(local_weights if os.path.exists(local_weights) else "yolov8n.pt")
     model_loaded = True
     print("Model loaded successfully")
 except Exception as e:
@@ -58,7 +60,7 @@ def count_people():
             # 1. Multipart file upload
             if "image" in request.files:
                 image_file = request.files["image"]
-                image = Image.open(image_file.stream).convert("RGB")
+                image = ImageOps.exif_transpose(Image.open(image_file.stream)).convert("RGB")
             # 2. JSON Base64 upload
             elif request.is_json and ("image" in request.json or "image_base64" in request.json):
                 raw_b64 = request.json.get("image_base64") or request.json.get("image")
@@ -67,7 +69,7 @@ def count_people():
                 if "," in raw_b64:
                     raw_b64 = raw_b64.split(",", 1)[1]
                 image_bytes = base64.b64decode(raw_b64)
-                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+                image = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
             # 3. URL encoded form Base64
             elif request.form and ("image_base64" in request.form or "image" in request.form):
                 raw_b64 = request.form.get("image_base64") or request.form.get("image")
@@ -76,7 +78,7 @@ def count_people():
                 if "," in raw_b64:
                     raw_b64 = raw_b64.split(",", 1)[1]
                 image_bytes = base64.b64decode(raw_b64)
-                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+                image = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
             else:
                 return jsonify({
                     "success": False,
@@ -89,8 +91,8 @@ def count_people():
                 "error": str(img_err)
             }), 400
 
-        # Optimization: Resize high-res camera photos for responsive CPU inference
-        image.thumbnail((1280, 1280))
+        # Optimization: Resize high-res camera photos for responsive CPU & low-RAM inference
+        image.thumbnail((960, 960))
 
         conf_threshold = float(request.args.get("conf", 0.35))
         if request.is_json and request.json.get("conf"):
